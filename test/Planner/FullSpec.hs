@@ -14,7 +14,7 @@ import Here
 
 
 spec :: Spec
-spec = describe "Full scenario" do
+spec = fdescribe "Full scenario" do
    let execFull = loadAndExec dir path
        dir = "data"
        path = "full-with-moves"

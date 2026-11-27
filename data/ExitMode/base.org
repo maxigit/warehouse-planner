@@ -7,7 +7,7 @@ So that they all fit boxes 3x2
 name,comment,length,width,height,type,bottom
 [error pending], the error shelf, 300,10,200,Shelf,0
 [S1 S2 T1 T2 U1 U2],,20*3,10,45*2,Shelf,0
-T,,{%},{%},{%},Update,25
+T[12],,{%},{%},{%},Update,25
 :END:
 :LAYOUT:
 S* T* U*

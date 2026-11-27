@@ -395,7 +395,7 @@ N03.0[23]/[123#top]#boyes,extra thickness,345,80,144,Shelf,17
 N02.0[1]/[123#top]#boyes,,345,50,144,Shelf,17
 N02.0[2]/[123#top]#boyes,,345,50,144,Shelf,17
 N02.0[3]/[23#top]#boyes,,345,50,144,Shelf,17
-/N0[23].0[123]/3,,{%},{%},130;230,Update,17
+N0[23].0[123]/3,,{%},{%},130;230,Update,17
 N02.0[3]/1#boyes,,345,50,144,Shelf,17
 :END:
 
@@ -404,18 +404,18 @@ selector,tags
 /#top,#summary=top
 :END:
 
-:Shelves:
-name,comment,length,width,height,type,bottom
-/*.*/1,,{%},{%},{%},Update,0
-/*.*/1#setam,,{%},{%},{%},Update,6.5
-/*.*/2,,{%},{%},{%},Update,{%:bottom}+{___.___-:top}
-/*.*/3,,{%},{%},{%},Update,{%:bottom}+{___.___-:top}
-/*.*/4,,{%},{%},{%},Update,{%:bottom}+{___.___-:top}
-/*.*/5,,{%},{%},{%},Update,{%:bottom}+{___.___-:top}
-/*.*/6,,{%},{%},{%},Update,{%:bottom}+{___.___-:top}
-/*.*/7,,{%},{%},{%},Update,{%:bottom}+{___.___-:top}
-/*.*/8,,{%},{%},{%},Update,{%:bottom}+{___.___-:top}
-/*.*/9,,{%},{%},{%},Update,{%:bottom}+{___.___-:top}
+:UPDATESHELVES:
+name,length,width,height,bottom,tag
+/*.*/1,{%},{%},{%},0,
+/*.*/1#setam,{%},{%},{%},6.5,
+/*.*/2,{%},{%},{%},{%:bottom}+{___.___-:top},
+/*.*/3,{%},{%},{%},{%:bottom}+{___.___-:top},
+/*.*/4,{%},{%},{%},{%:bottom}+{___.___-:top},
+/*.*/5,{%},{%},{%},{%:bottom}+{___.___-:top},
+/*.*/6,{%},{%},{%},{%:bottom}+{___.___-:top},
+/*.*/7,{%},{%},{%},{%:bottom}+{___.___-:top},
+/*.*/8,{%},{%},{%},{%:bottom}+{___.___-:top},
+/*.*/9,{%},{%},{%},{%:bottom}+{___.___-:top},
 :END:
 
 :ShelfTags:
@@ -5071,11 +5071,11 @@ E03.04/4,|1:2:1,M22L07DL-RIS##bg=darkgrey#circle=RIS#dead#fg=darkred#ghost#old-s
 E03.03/4,|5:2:1,M22L07DL-KIM##bg=darkgrey#circle=KIM#dead#fg=darkred#ghost#old-stock#title=M22L07DL;|  KIM ,68.00,42.00,54,=|
 :END:
 
-:Shelves:
-name,comment,length,width,height,type,bottom
-/N02.*/2,,{%},{%},{%}&(235-{%:bottom});{%},Update,{%:bottom}
-/W0[2-9].*/2,,{%},{%},{%}&(235-{%:bottom});{%},Update,{%:bottom}
-/E01.*/2,,{%},{%},{%}&(235-{%:bottom});{%},Update,{%:bottom}
+:UPDATESHELVES_debug:
+name,length,width,height,bottom,tag
+/N02.*/2,{%},{%},{%}&(235-{%:bottom});{%},{%:bottom},
+/W0[2-9].*/2,{%},{%},{%}&(235-{%:bottom});{%},{%:bottom},
+/E01.*/2,{%},{%},{%}&(235-{%:bottom});{%},{%:bottom},
 :END:
 
 :Orientations:

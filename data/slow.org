@@ -390,8 +390,8 @@ N03.0[23]/[123#top]#boyes,extra thickness,345,80,144,Shelf,17
 N02.0[1]/[123#top]#boyes,,345,50,143,Shelf,17
 N02.0[2]/[123#top]#boyes,,345,50,143,Shelf,17
 N02.0[3]/[23#top]#boyes,,345,50,143,Shelf,17
-/N0[23].0[123]/3,,{%},{%},130;230,Update,17
-/N0[23].0[123]/2,,{%},{%},140.5,Update,17
+N0[23].0[123]/3,,{%},{%},130;230,Update,17
+N0[23].0[123]/2,,{%},{%},140.5,Update,17
 N02.0[3]/1#boyes,,345,50,144,Shelf,17
 :END:
 
@@ -418,12 +418,12 @@ name,comment,length,width,height,type,bottom
 
 :Shelves:
 name,comment,length,width,height,type,bottom
-/N02.*/2,,{%},{%},{%}&(235-{%:bottom});{%},Update,{%:bottom}
-/W0[4-7].*/2,,{%},{%},{%}&(235-{%:bottom});{%},Update,{%:bottom}
-/W0**/3,,{%},{%},{%}&(395-{%:bottom});{%},Update,{%:bottom}
-/E01.*/2,,{%},{%},{%}&(235-{%:bottom});{%},Update,{%:bottom}
-/E0[67].*/3,,{%},{%},{%}&(385-{%:bottom});{%},Update,{%:bottom}
-/W00.*/2,,{%},{%},{%}&(385-{%:bottom});{%},Update,{%:bottom}
+N02.*/2,,{%},{%},{%}&(235-{%:bottom});{%},Update,{%:bottom}
+W0[4-7].*/2,,{%},{%},{%}&(235-{%:bottom});{%},Update,{%:bottom}
+W0**/3,,{%},{%},{%}&(395-{%:bottom});{%},Update,{%:bottom}
+E01.*/2,,{%},{%},{%}&(235-{%:bottom});{%},Update,{%:bottom}
+E0[67].*/3,,{%},{%},{%}&(385-{%:bottom});{%},Update,{%:bottom}
+W00.*/2,,{%},{%},{%}&(385-{%:bottom});{%},Update,{%:bottom}
 :END:
 
 :ShelfTags:
