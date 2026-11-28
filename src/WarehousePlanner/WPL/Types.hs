@@ -147,6 +147,7 @@ data ShelfAction a = ShelfAction
   , saAutoBreak :: Maybe SlotBreak
   , saOrder :: Maybe BoxNumberSelector
   , saExtraShelves :: [ ShelfSelector ] -- both shelves AND dependencies
+  , saBacks :: [ Selector Shelf ]
   } deriving (Eq, Show)
 
      

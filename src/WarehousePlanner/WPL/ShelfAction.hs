@@ -6,7 +6,8 @@ import ClassyPrelude
 import WarehousePlanner.Base
 import WarehousePlanner.WPL.Types
 import WarehousePlanner.WPL.Parser (wplParser)
-import WarehousePlanner.Selector (parseBoxSelector, parseShelfSelector, printBoxSelector, parseBoxNumberSelector)
+import WarehousePlanner.Selector (parseBoxSelector, parseShelfSelector, printBoxSelector, parseBoxNumberSelector, parseSelector, applySelector)
+import WarehousePlanner.ShelfOp
 import Text.Megaparsec qualified as P
 import Data.Map qualified as Map
 import Control.Monad.State (gets)
@@ -35,8 +36,30 @@ runShelfAction runAction others source = do
    unless done $ do 
       -- marks has running first to avoid loop
       forM_ shelves $ void . updateShelfTags (fromTag'Operations $ [("@action-running", SetTag)])
+      
+      -- find "back" shelves which need to be adjusted
+      shelf'backs <- case saBacks source of
+                           [] -> return []
+                           sels ->  do
+                              let shelfList = toList shelves
+                              backShelfMs <- mapM getBackShelf shelfList
+                              -- replace bad shelf by nothing
+                              let shelf'backsM = zip shelfList $ map (>>= \b -> if any (flip applySelector b) sels then Just b else Nothing) backShelfMs
+                              return $ mapMaybe sequence shelf'backsM
+
+      let backSelectors = map (\(_, b) -> selectAllShelves {sShelfSelectors = 
+                                                                                          (Selector (NameMatches [MatchFull $ shelfName b])
+                                                                                                    []
+                                                                                          )
+                                                           }
+                              )  shelf'backs
+         
+
+
       -- exec dependencies first
-      (depss, _) <- unzip <$> mapM (\dep -> partitionActions dep others) (saDependencies source <> saExtraShelves source)
+      -- find it "others" (ie all other action) the one which matches the dependencies
+      -- i.e. the actions for the dependencies
+      (depss, _) <- unzip <$> mapM (\dep -> partitionActions dep others) (saDependencies source <> saExtraShelves source <> backSelectors)
       let deps = concat depss
       mapM (runShelfAction runAction others) $ nubBy ((==) `on` saShelves) deps
       
@@ -52,10 +75,43 @@ runShelfAction runAction others source = do
                                                                      )
                                                                    ]
                                              )
+      -- push back shelves
+      mapM_ (\(s,b) ->  void $ adjustBack s b) shelf'backs
 
       runAction source
       
   
+-- TODO inh ShelfOp ??
+getBackShelf :: Shelf s -> WH s (Maybe (Shelf s))
+getBackShelf shelf = do
+  case getTagValuem shelf "@back" of
+     Nothing -> return Nothing 
+     Just name -> findShelfByName (Shelfname name)
+  
+-- | Extend B (push) as for as possible so that there is no left width for B
+-- 
+--                   A    B
+--                 |XX  |  XX| 
+--
+--  becomes
+--
+--                   A    B
+--                 |XX    |XX| 
+--
+adjustBack :: Shelf s -> Shelf s -> WH s (Shelf s, Shelf s)
+adjustBack a b = do
+  leeway <- dWidth . sAvailableD sMinD <$> shelfDimension b
+  if leeway <= 0 
+  then return (a,b)
+  else do
+    let adjustA  = Dimension 0 leeway 0
+        adjustB = invert adjustA
+        adjust a s = s { minDim = minDim s <> a , maxDim = maxDim s <> a }
+    newA <- updateShelf (adjust adjustA) a
+    newB <- updateShelf (adjust adjustB) b
+    return (newA, newB)
+     
+ 
 
 getShelfActions :: WH s [ShelfAction Text]
 getShelfActions = do
@@ -74,6 +130,7 @@ getShelfActions = do
                                         (headMay $ catMaybes [ saAutoBreak a1, saAutoBreak a2 ]) -- get first autBreak
                                         (saOrder a1) -- ^ part of the key
                                         (saExtraShelves a1 <> saExtraShelves a2)
+                                        (saBacks a1 <> saBacks a2)
         key ShelfAction{..} = (saAction, printBoxSelector <$> saBoxes, saOrder )
 
   
@@ -85,6 +142,7 @@ actionFromShelf shelf = let
   extras = getTagValues shelf "@action-extra-deps"
   deps = parseShelfSelector <$> fullDeps <> map (cons '/') shelfDeps
   extra = parseShelfSelector <$> map (cons '/') extras
+  backs = map parseSelector $ nub $ sort $ getTagValues shelf "@push"  
   boxes = map parseBoxSelector $ nub $ sort $ getTagValues shelf "@pick" <> getTagValues shelf "@stock"
   break = parseSlotBreak <$> getTagValuem shelf "@start"
   order = parseBoxNumberSelector True . dropHat  <$> getTagValuem shelf "@order"
@@ -107,6 +165,7 @@ actionFromShelf shelf = let
                                        , saAutoBreak = break
                                        , saOrder = order
                                        , saExtraShelves = extra
+                                       , saBacks = backs
                                        }
   
   
@@ -121,8 +180,9 @@ parseAction sa = case P.runParser wplParser (show $ saShelves sa) (saAction sa) 
                                                     , saAutoBreak = saAutoBreak sa
                                                     , saOrder = saOrder sa
                                                     , saExtraShelves = saExtraShelves sa
+                                                    , saBacks = saBacks sa
                                                     }
-  
+-- | Given a shelf selector keep actions (left) which one shelf matches the selector
 partitionActions :: ShelfSelector -> [ShelfAction a] -> WH s ([ShelfAction a], [ShelfAction a])
 partitionActions sel actions = do
    fromSelectorI <- findShelvesByBoxNameAndNames sel
