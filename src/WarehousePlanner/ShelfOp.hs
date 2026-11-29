@@ -17,6 +17,7 @@ module WarehousePlanner.ShelfOp
 , AbsRel(..)
 , absRelsToRels
 , sAvailableD 
+, transformRef
 ) where
 
 import ClassyPrelude
@@ -230,6 +231,7 @@ type Expr = E.Expr RefE
 
 parseExpr :: (ShelfDimension -> Double) -> Text -> Expr
 parseExpr defaultAccessor "" =  E.ExtraE $ RefE "%" defaultAccessor
+parseExpr defaultAccessor s | Just ('#',_) <- uncons s = parseExpr defaultAccessor ("%" <> s)
 parseExpr defaultAccessor s =  fmap parse $ E.parseExpr s
    where parse t = case P.parse (parseRef defaultAccessor) (unpack t) t of
                      Left err -> error $ "Split shelf parameter invalid: "
@@ -280,14 +282,19 @@ evalRef refToSDim (RefE ref accessor) = do
   fmap accessor (refToSDim ref)
 
 dimFromRef :: Text -> Text -> WH s ShelfDimension
-dimFromRef shelfName ref = do
-  let refName = transformRef shelfName ref
+dimFromRef shelfName ref'tag = do
+  let (ref, tagM) = extractTag ref'tag
+      refName = transformRef shelfName ref
   ids <- findShelfBySelector (Selector (NameMatches [MatchFull refName]) [])
   shelf <- case ids of
               [] -> error $ "Can't find shelf " ++ unpack refName ++ " when evaluating formula"
               [id_] ->  findShelf id_
               _ -> error $ "Find multiple shelves for " ++ unpack shelfName ++ "when evaluating formula."
-  shelfDimension $ shelf
+  case tagM of
+     Nothing -> shelfDimension $ shelf
+     Just tag | Just tagRef <- getTagValuem shelf tag -> dimFromRef refName tagRef 
+              | otherwise -> error $ unpack $ "Can't find shelf " <> tag <> " for " <> refName <> "#" <> tag
+      
 
 evalExprFromShelf :: Text -> Expr -> WH s Double
 evalExprFromShelf shelfname = evalExpr (dimFromRef shelfname)

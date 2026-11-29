@@ -214,26 +214,31 @@ makeAppShelvesSummary state = do
                                                                [] -> Nothing
                                                                vals -> Just $ unwords vals
                                                _ -> Nothing
-                            getTagShelfValue tag = case getTagValuem shelf tag of
-                                                    Just "" -> Just "✓"
-                                                    Just v -> Just v
-                                                    Nothing | tagIsPresent shelf tag -> Just tag
-                                                            | tag == "min" -> Just $ printDim (minDim shelf)
-                                                            | tag == "max" -> Just $ printDim (maxDim shelf)
-                                                            | tag == "flow" -> Just $ tshow $ flow shelf
-                                                            | tag == "filling" -> Just $ tshow $ shelfFillingStrategy shelf
-                                                            | tag == "bottom" -> Just $ tshow $ bottomOffset shelf
-                                                            | tag == "volume" -> Just $ tshow $ volume $ minDim shelf
-                                                            | tag == "height" -> Just $ tshow $ dHeight $ minDim shelf
-                                                            | tag == "length" -> Just $ tshow $ dLength $ minDim shelf
-                                                            | tag == "width" -> Just $ tshow $ dWidth $ minDim shelf
-                                                            | tag == "awidth" -> Just $ tshow $ dWidth $ sAvailableD sMaxD shelfdims
-                                                            | tag == "height (max)" -> Just $ tshow $ dHeight $ maxDim shelf
-                                                            | tag == "length (max)" -> Just $ tshow $ dLength $ maxDim shelf
-                                                            | tag == "width (max)" -> Just $ tshow $ dWidth $ maxDim shelf
-                                                            | tag == "volume (max)" -> Just $ tshow $ volume $ maxDim shelf
-                                                            | Just notag <- stripPrefix "-" tag , not (tagIsPresent shelf notag) -> Just $ "NO" <> tag
-                                                    _ -> Nothing
+                            getTagShelfValue tag0 = let
+                                 (tag, eval) = case uncons tag0 of
+                                                 Just ('=', t) -> (t, True)
+                                                 _ -> (tag0, False)
+                                 in case getTagValuem shelf tag of
+                                      Just "" -> Just "✓"
+                                      Just v | eval -> Just $ transformRef (shelfName shelf) v
+                                      Just v -> Just v
+                                      Nothing | tagIsPresent shelf tag -> Just tag
+                                              | tag == "min" -> Just $ printDim (minDim shelf)
+                                              | tag == "max" -> Just $ printDim (maxDim shelf)
+                                              | tag == "flow" -> Just $ tshow $ flow shelf
+                                              | tag == "filling" -> Just $ tshow $ shelfFillingStrategy shelf
+                                              | tag == "bottom" -> Just $ tshow $ bottomOffset shelf
+                                              | tag == "volume" -> Just $ tshow $ volume $ minDim shelf
+                                              | tag == "height" -> Just $ tshow $ dHeight $ minDim shelf
+                                              | tag == "length" -> Just $ tshow $ dLength $ minDim shelf
+                                              | tag == "width" -> Just $ tshow $ dWidth $ minDim shelf
+                                              | tag == "awidth" -> Just $ tshow $ dWidth $ sAvailableD sMaxD shelfdims
+                                              | tag == "height (max)" -> Just $ tshow $ dHeight $ maxDim shelf
+                                              | tag == "length (max)" -> Just $ tshow $ dLength $ maxDim shelf
+                                              | tag == "width (max)" -> Just $ tshow $ dWidth $ maxDim shelf
+                                              | tag == "volume (max)" -> Just $ tshow $ volume $ maxDim shelf
+                                              | Just notag <- stripPrefix "-" tag , not (tagIsPresent shelf notag) -> Just $ "NO" <> tag
+                                      _ -> Nothing
                                                     -- TODO generalize box expansion to shelves.
                             shelfPropValueMap = case shelfPropValueM of
                                                   Nothing -> mempty

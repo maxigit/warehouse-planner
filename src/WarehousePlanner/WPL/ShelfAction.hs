@@ -86,7 +86,7 @@ getBackShelf :: Shelf s -> WH s (Maybe (Shelf s))
 getBackShelf shelf = do
   case getTagValuem shelf "@back" of
      Nothing -> return Nothing 
-     Just name -> findShelfByName (Shelfname name)
+     Just name -> findShelfByName (Shelfname $ transformRef (shelfName shelf) name)
   
 -- | Extend B (push) as for as possible so that there is no left width for B
 -- 
