@@ -8,7 +8,7 @@ import WarehousePlanner.WPL.Parser
 import WarehousePlanner.WPL.Types
 import WarehousePlanner.Type
 import WarehousePlanner.Expr
-import WarehousePlanner.ShelfOp(AbsRel(..))
+import WarehousePlanner.ShelfOp(AbsRel(..), AdjustMode(..))
 import WarehousePlanner.WPL.PrettyPrint
 import WarehousePlanner.Selector (parseBoxSelector, printTagSelector, parseTagSelector, parseMatchPattern)
 import Text.Megaparsec qualified as P
@@ -309,6 +309,11 @@ instance {-# OVERLAPPING #-} Arbitrary [MatchPattern] where
                                     ] `suchThat` \xs -> length xs > 0 
    shrink = genericShrink
 
+deriving instance Generic AdjustMode
+instance Arbitrary AdjustMode where
+   arbitrary = genericArbitrary
+   shrink = genericShrink
+   
 instance Arbitrary Text where
    arbitrary = elements ( [singleton c <> suf
                           | c <- ['A'..'Z']

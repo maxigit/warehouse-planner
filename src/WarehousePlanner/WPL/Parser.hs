@@ -23,7 +23,7 @@ import WarehousePlanner.Base
 import Data.Monoid (Last(..))
 import Data.Map qualified as Map
 import WarehousePlanner.Expr
-import WarehousePlanner.ShelfOp(AbsRel(..))
+import WarehousePlanner.ShelfOp(AbsRel(..), AdjustMode(..))
 import Data.Text (splitOn)
 import Control.Monad.Combinators.Expr (makeExprParser, Operator(..))
 
@@ -753,6 +753,25 @@ instance Parsable Command where
            lexeme1 "freeze:order"
            selM <- o1 boxesK
            return $ FreezeBoxesOrder selM
+        , do lexeme1 "shelf:adjust"
+             mode <- p
+             selM <- o1 forK
+             return $ AdjustShelf mode selM
+        , do 
+            mode <- lexeme1 ( "shelf:push<" $> PushFirstAlpha
+                            <|> "shelf:pull<" $> PullFirstAlpha
+                            <|> "shelf:push>" $> PullFirstAlpha
+                            <|> "shelf:pull>" $> PushFirstAlpha
+                            <|> "shelf:push|" $> Middle
+                            <|> "shelf:pull|" $> Middle
+                            <|> "shelf:push" $> PushCurrent
+                            <|> "shelf:pull" $> PullCurrent 
+                            )
+                            
+            selM <- o1 forK
+            return $ AdjustShelf mode selM
+
+
 
         ]
         where msgK = [ "msg",  "message", "m"]
@@ -1032,3 +1051,13 @@ instance Parsable Condition where
   -- p = asum [ "!" *> do CondNot <$> p 
   --          ]
 
+
+instance Parsable AdjustMode where
+  p = lexeme (     "push<" $> PushFirstAlpha
+               <|> "pull<" $> PullFirstAlpha
+               <|> "push>" $> PullFirstAlpha
+               <|> "pull>" $> PushFirstAlpha
+               <|> "middle" $> Middle
+               <|> "push" $> PushCurrent
+               <|> "pull" $> PullCurrent
+             )

@@ -38,21 +38,21 @@ runShelfAction runAction others source = do
       forM_ shelves $ void . updateShelfTags (fromTag'Operations $ [("@action-running", SetTag)])
       
       -- find "back" shelves which need to be adjusted
-      shelf'backs <- case saBacks source of
+      backShelves <- case saBacks source of
                            [] -> return []
                            sels ->  do
                               let shelfList = toList shelves
-                              backShelfMs <- mapM getBackShelf shelfList
+                              allBackMs <- mapM getBackShelf shelfList
                               -- replace bad shelf by nothing
-                              let shelf'backsM = zip shelfList $ map (>>= \b -> if any (flip applySelector b) sels then Just b else Nothing) backShelfMs
-                              return $ mapMaybe sequence shelf'backsM
+                              let backMs = map (>>= \b -> if any (flip applySelector b) sels then Just b else Nothing) allBackMs
+                              return $ catMaybes backMs
 
-      let backSelectors = map (\(_, b) -> selectAllShelves {sShelfSelectors = 
-                                                                                          (Selector (NameMatches [MatchFull $ shelfName b])
-                                                                                                    []
-                                                                                          )
-                                                           }
-                              )  shelf'backs
+      let backSelectors = map (\b -> selectAllShelves
+                                          {sShelfSelectors = (Selector (NameMatches [MatchFull $ shelfName b])
+                                                                       []
+                                                             )
+                                          }
+                              )  backShelves
          
 
 
@@ -75,44 +75,17 @@ runShelfAction runAction others source = do
                                                                      )
                                                                    ]
                                              )
-      -- push back shelves
-      mapM_ (\(s,b) ->  void $ adjustBack s b) shelf'backs
-
-      runAction source
+      -- push all shelves
+      let shelvesToPush = filter (not . flip tagIsPresent "@back-locked") $ toList shelves
+      adjustShelves PushCurrent shelvesToPush
+      r <- runAction source
+      adjustShelves PullCurrent =<< mapM (findShelf . shelfId) shelvesToPush
+      --                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      --                                      |
+      --                                      +-------- shelves need to be reloaded to get their new dimensions
+      return r
       
   
--- TODO inh ShelfOp ??
-getBackShelf :: Shelf s -> WH s (Maybe (Shelf s))
-getBackShelf shelf = do
-  case getTagValuem shelf "@back" of
-     Nothing -> return Nothing 
-     Just name -> findShelfByName (Shelfname $ transformRef (shelfName shelf) name)
-  
--- | Extend B (push) as for as possible so that there is no left width for B
--- 
---                   A    B
---                 |XX  |  XX| 
---
---  becomes
---
---                   A    B
---                 |XX    |XX| 
---
-adjustBack :: Shelf s -> Shelf s -> WH s (Shelf s, Shelf s)
-adjustBack a b = do
-  leeway <- dWidth . sAvailableD sMinD <$> shelfDimension b
-  if leeway <= 0 
-  then return (a,b)
-  else do
-    let adjustA  = Dimension 0 leeway 0
-        adjustB = invert adjustA
-        adjust a s = s { minDim = minDim s <> a , maxDim = maxDim s <> a }
-    newA <- updateShelf (adjust adjustA) a
-    newB <- updateShelf (adjust adjustB) b
-    return (newA, newB)
-     
- 
-
 getShelfActions :: WH s [ShelfAction Text]
 getShelfActions = do
   ids <- gets shelves
@@ -142,7 +115,7 @@ actionFromShelf shelf = let
   extras = getTagValues shelf "@action-extra-deps"
   deps = parseShelfSelector <$> fullDeps <> map (cons '/') shelfDeps
   extra = parseShelfSelector <$> map (cons '/') extras
-  backs = map parseSelector $ nub $ sort $ getTagValues shelf "@push"  
+  backs = map parseSelector $ nub $ sort $ getTagValues shelf "@action-back-deps"  
   boxes = map parseBoxSelector $ nub $ sort $ getTagValues shelf "@pick" <> getTagValues shelf "@stock"
   break = parseSlotBreak <$> getTagValuem shelf "@start"
   order = parseBoxNumberSelector True . dropHat  <$> getTagValuem shelf "@order"

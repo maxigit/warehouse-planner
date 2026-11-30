@@ -14,7 +14,7 @@ import Prettyprinter
 import Prettyprinter.Render.Text
 import Data.Map qualified as Map
 import WarehousePlanner.Expr(Expr(..))
-import WarehousePlanner.ShelfOp(AbsRel(..))
+import WarehousePlanner.ShelfOp(AbsRel(..), AdjustMode(..))
 import Data.Char (isUpper)
 
 -- import WarehousePlanner.WPL.PrettyPrint qualified as P
@@ -200,7 +200,12 @@ pCommand = \case
                                         <> opts "stock" pBoxSelector ssaStock
                                         <+> pBlock ssaAction
    FreezeBoxesOrder boxm -> "freeze:order" <> opt "boxes" pCBox boxm
-                                                    
+   AdjustShelf mode selm -> case mode of 
+                                 PushCurrent -> "shelf:push" 
+                                 PullCurrent -> "shelf:pull"
+                                 _ -> "shelf:adjust" <+> pAdjustMode mode
+                            <> opt "for" pCShelf selm
+
                                               
 
 pBoxSelector sel = let t =  printBoxSelector sel
@@ -322,3 +327,10 @@ pCond = \case
             doEnclose c = "(" <+> c <+> ")"
       
 
+pAdjustMode :: AdjustMode -> Doc a
+pAdjustMode mode = case mode of
+                     PushCurrent -> "push"
+                     PullCurrent -> "pull"
+                     PushFirstAlpha -> "push<"
+                     PullFirstAlpha -> "pull<"
+                     Middle -> "middle"

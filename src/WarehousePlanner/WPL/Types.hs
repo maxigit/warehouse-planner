@@ -6,7 +6,7 @@ import ClassyPrelude
 import WarehousePlanner.Type
 import WarehousePlanner.Selector(printBoxSelector, printShelfSelector)
 import WarehousePlanner.Expr (Expr(..))
-import WarehousePlanner.ShelfOp(AbsRel)
+import WarehousePlanner.ShelfOp(AbsRel, AdjustMode)
 import Data.List.NonEmpty as NE
 
 
@@ -52,6 +52,7 @@ data Command = Move { cSource :: Maybe CBoxSelector
                               , ssaOrder :: Maybe BoxNumberSelector
                               , ssaAction:: Statement
                               }
+             | AdjustShelf AdjustMode (Maybe (CSelector ShelfSelector))
              | FreezeBoxesOrder (Maybe (CSelector BoxSelector))
      deriving (Show, Eq)
      {-

@@ -602,6 +602,14 @@ executeCommand ec command = case command of
                    Just sel -> narrowCSelector sel ec
        freezeOrder (map boxId boxes)
        return ec
+    
+    AdjustShelf mode shelfm -> do
+       shelves <- getShelves =<< case shelfm of
+                                      Nothing -> return ec
+                                      Just sel -> narrowCSelector sel ec
+       adjustShelves mode shelves
+       return ec
+       
 
 
 

@@ -18,6 +18,10 @@ module WarehousePlanner.ShelfOp
 , absRelsToRels
 , sAvailableD 
 , transformRef
+, adjustShelves
+, AdjustMode(..)
+, getBackShelf
+, adjustShelfPair
 ) where
 
 import ClassyPrelude
@@ -490,3 +494,74 @@ absRelsToRels rs = runDiff $ scanl' addR 0 rs where
                 , let d = current - previous
                 , d > 0
                 ]
+                
+-- | Get the shelf at the back of the given one.
+-- Understand ref transformation.
+getBackShelf :: Shelf s -> WH s (Maybe (Shelf s))
+getBackShelf shelf = do
+             -- TODO store as as shelf field
+  case getTagValuem shelf "@back" of
+     Nothing -> return Nothing 
+     Just name -> findShelfByName (Shelfname $ transformRef (shelfName shelf) name)
+                
+-- | How to adjust the back between to shelf.
+data AdjustMode = PushCurrent -- ^  Push the first argument |a  |   b| -> |a  ...|b|
+                | PullCurrent -- ^ Pull the first argument  |a  |   b| -> |a|..    |
+                | PushFirstAlpha -- ^ push from the first shelf alphabetically
+                | PullFirstAlpha  -- ^ pul from the first shelf alphabetically
+                | Middle     -- ^ push toward the middle    |a  |   b| -> |a .|   b|
+       deriving (Show, Eq, Ord, Enum, Bounded)
+
+adjustShelfPair :: AdjustMode -> Shelf s -> Shelf s ->  WH s (Shelf s, Shelf s)
+adjustShelfPair mode a b = do
+   leaway <- computeLeaway mode a b
+   if leaway == 0
+   then return (a,b)
+   else do
+        let adjustA  = Dimension 0 leaway 0
+            adjustB = invert adjustA
+            adjust a s = s { minDim = minDim s <> a , maxDim = maxDim s <> a }
+        newA <- updateShelf (adjust adjustA) a
+        newB <- updateShelf (adjust adjustB) b
+        return (newA, newB)
+-- | Compute by how much the back of the shelf can be adjusted so in the given "direction" (method)
+-- so that existing boxes fits. 
+computeLeaway :: AdjustMode -> Shelf s -> Shelf s -> WH s Double
+computeLeaway mode a b = 
+            case mode of
+                PushCurrent -> max 0 . dWidth . sAvailableD sMinD <$> shelfDimension b
+                PullCurrent -> negate . max 0 . dWidth . sAvailableD sMinD <$> shelfDimension a
+                PushFirstAlpha | shelfName a <= shelfName b -> computeLeaway PushCurrent a b -- ^ current is first 
+                          | otherwise                  -> computeLeaway PullCurrent a b
+                PullFirstAlpha | shelfName a <= shelfName b -> computeLeaway PullCurrent a b   
+                          | otherwise                  -> computeLeaway PushCurrent a b
+                Middle -> do
+                     sa <- shelfDimension a
+                     sb <- shelfDimension b
+                     return $ ((dWidth $ sAvailableD sMinD sb ) - (dWidth $  sAvailableD sMinD sa)) / 2
+    
+    
+-- | Adjust the back of the given shelves. If  the back of a shelves appears in the list, it will be ignored.
+adjustShelves :: forall s . AdjustMode -> [Shelf s] -> WH s [Shelf s]
+adjustShelves mode shelves = do
+  -- find all the backs
+  backms <- mapM getBackShelf shelves
+  let allShelf'backs = mapMaybe sequence $ zip shelves backms 
+      -- remove shelf if their back is already present 
+      (_, shelf'backs) = foldl'  (\(done, sbs)  sb@(shelf, back) ->
+                                                ( done <> setFromList ( map shelfId [shelf, back])
+                                                , if shelfId shelf `member` done
+                                                  then sbs -- skip
+                                                  else sbs <> [sb]
+                                                )
+                                 )
+                                 (mempty :: Set (ShelfId s) , [])
+                                 allShelf'backs
+  mapM (uncurry $ adjustShelfPair mode) shelf'backs
+  -- reload shelves
+  mapM (findShelf . shelfId) shelves
+      
+
+
+
+
