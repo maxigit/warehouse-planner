@@ -37,6 +37,7 @@ import WarehousePlanner.History
 import WarehousePlanner.Move
 import WarehousePlanner.Selector
 import WarehousePlanner.Tiling
+import WarehousePlanner.ShelfOp(adjustShelves, AdjustMode(..))
 import ClassyPrelude hiding(or)
 import Control.Monad.ST.Unsafe(unsafeSTToIO)
 import System.IO.Unsafe(unsafePerformIO)
@@ -589,16 +590,23 @@ bestFitReport limitToBoxNb boxes shelves = do
    let go :: SimilarBy (Dimension, Text) (Box s) -> Shelf s -> WH s [Map Text Text]
        go (SimilarBy (bdim,_) box bxs) shelf = do
            boxesInShelf <- findBoxByShelf shelf
+           [pushed] <- if tagIsPresent shelf "@back-locked" 
+                       then return [shelf]
+                       else adjustShelves PushCurrent [shelf]
            let toPick = max 1 $ length $ filter (flip tagIsPresent "@topick") (box : bxs)
            let ors = getOrs box shelf
                -- for empty shelf
                current@(Dimension lrequired _wrequired hrequired) = maxDimension $ map (aTopRight . boxAffDimension) boxesInShelf
-               tries = [ ("full" , (minDim shelf, maxDim shelf))
+               tries = [ ("full-pushed" , (minDim pushed, maxDim pushed))
+                       , ("full" , (minDim shelf, maxDim shelf))
+                       , ("right-pushed", remaining pushed (Dimension lrequired 0 0))
                        , ("right", remaining shelf (Dimension lrequired 0 0))
+                       , ("above-pushed", remaining pushed (Dimension 0 0 hrequired))
                        , ("above", remaining shelf (Dimension 0 0 hrequired))
                        ]
            return . map (Map.fromList . addRank) $
                     [ [ ("shelf" :: Text, shelfName shelf)
+                      , ("summary", fromMaybe "" (getTagValuem shelf "summary"))
                       , ("content", unwords [ t <> "x" <> tshow q | (t,q) <- Map.toList contents ])
                       , ("part", name)
                       , ("style", boxStyle box)
