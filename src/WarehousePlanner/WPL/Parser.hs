@@ -347,8 +347,14 @@ instance Parsable Statement where
                                    ]
                  
 subStatement :: MParser Statement
-subStatement = lexeme "{" *> lexeme p <* lexeme "}"
-               <|> lexeme "&" *> lexeme p
+subStatement = 
+      (do 
+          (o:os) <- between (lexeme "{") (lexeme "}") (sepBy1 (lexeme p) (lexeme ","))
+          return case os of 
+                     [] -> o
+                     _ ->  Ors $ o :| os
+      ) <|> lexeme "&" *> lexeme p
+              
 
 withStatement :: String -> MParser (Statement -> a) -> MParser a
 withStatement name parser = do
