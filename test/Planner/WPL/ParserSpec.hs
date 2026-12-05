@@ -359,12 +359,11 @@ twoway = describe "pretty/parse" do
                                                          se = parse t
                                                       -- check if parse . pretty works
                                                       -- if not check pretty printing of both to display the pprint version
-                                                      in if (se  == Right [statement ] ) 
-                                                         then  return ()
-                                                         -- else fmap (map prettyShort) (parse t) === Right ["", t]
-                                                         else (fmap (map prettyShort) se, se)  `shouldBe` (Right [t], Right [statement])
+                                                      in case se of 
+                                                            Left e -> error $ P.errorBundlePretty e
+                                                            Right [statement] -> return ()
+                                                            _ -> (fmap (map prettyShort) se, se)  `shouldBe` (Right [t], Right [statement])
                                                          --                                        force the error 
-                                                         -- else parse t === Right []
 
 -- | pretty print and collapse spaces for easier comparaison
 prettyShort statement = pack $ go (unpack $ prettyWPL statement) where
@@ -416,18 +415,6 @@ parsing  = describe "parsing" do
            -- Right [s] -> pretty2 s `shouldBe` t
            Right ss -> map prettyShort ss `shouldBe` [t]
            Left e ->  expectationFailure $ P.errorBundlePretty e
-   describe "options" do
-      let t = Just @Text
-      it "parses 2 option in correct order" do
-        P.parse (o2 ["a"] ["b"] ) "o2" "a:hello b:message" `shouldBe` Right (t "hello", t "message")
-      it "parses 2 option in incorrect order" do
-        P.parse (o2 ["a"] ["b"] ) "o2" "b:message a:hello" `shouldBe` Right (t "hello", t "message")
-      it "parses 2 option with nothing" do
-        P.parse (o2 ["a"] ["b"] ) "o2" "" `shouldBe` Right (Nothing :: Maybe Text, Nothing :: Maybe Text)
-      it "parses 3 option in correct order" do
-        P.parse (o3 ["a"] ["b"] ["c"] ) "o3" "a:hello b:message c:third" `shouldBe` Right (t "hello", t "message", t "third")
-      it "parses 3 option with nothing" do
-         P.parse (o3 ["a"] ["b"] ["c"] ) "o3" "" `shouldBe` Right (Nothing :: Maybe Text, Nothing :: Maybe Text, Nothing :: Maybe Text)
 pretty = describe "pretty" do
     it "layout" do
        content <- strip <$> readFileUtf8 "data/pretty.wpl"

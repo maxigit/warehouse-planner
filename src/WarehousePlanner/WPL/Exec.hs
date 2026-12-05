@@ -11,7 +11,7 @@ import ClassyPrelude
 import WarehousePlanner.WPL.Types
 import WarehousePlanner.Base
 import WarehousePlanner.Move
-import WarehousePlanner.Selector (parseBoxSelector, matchName, printShelfSelector, printBoxSelector, printNumberSelector)
+import WarehousePlanner.Selector (parseBoxSelector, matchName, printSelector, printShelfSelector, printBoxSelector, printNumberSelector)
 import Text.Megaparsec qualified as P
 import WarehousePlanner.WPL.Parser
 import WarehousePlanner.WPL.ParserI
@@ -589,6 +589,9 @@ executeCommand ec command = case command of
                    <> case ssaStock of 
                        [] -> []
                        stock -> [("@stock", SetValues $ map printBoxSelector stock )]
+                   <> case ssaBacks of
+                         [] -> []
+                         backs -> [("@action-back-deps", SetValues $ map printSelector backs)]
        -- check values are not set
        shelves <- getShelves ec
        let existingTags = foldMap shelfTag shelves

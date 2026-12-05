@@ -50,6 +50,7 @@ data Command = Move { cSource :: Maybe CBoxSelector
                               , ssaStock :: [ BoxSelector  ]
                               , ssaBreak :: Maybe SlotBreak
                               , ssaOrder :: Maybe BoxNumberSelector
+                              , ssaBacks :: [ Selector Shelf ]
                               , ssaAction:: Statement
                               }
              | AdjustShelf AdjustMode (Maybe (CSelector ShelfSelector))
@@ -136,8 +137,13 @@ type CShelfSelector = CSelector ShelfSelector
 -- but common to the parser and pretty printer
 data Option = OText Text
             | OBoxes (CSelector BoxSelector)
+            | OShelfSelector ShelfSelector
             | OPartitionMode PartitionMode
             | ORules [OrientationStrategy]
+            | OExpr (Expr Text)
+            | OAbsRel (AbsRel (Expr Text))
+            | OSlotBreak SlotBreak
+            | OBoxNumber BoxNumberSelector
      deriving Show
      
 data ShelfAction a = ShelfAction

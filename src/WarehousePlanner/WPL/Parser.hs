@@ -3,7 +3,6 @@
 module WarehousePlanner.WPL.Parser
 (
 wplParser
-, o1, o2, o3, o4, o5, o6
 )
 where 
 
@@ -15,17 +14,19 @@ import Text.Megaparsec.Char.Lexer qualified as L
 import Text.Megaparsec.Debug qualified as P
 import Text.Megaparsec.Char
 import Data.Char
-import Data.List.NonEmpty(nonEmpty, NonEmpty(..), some1)
+import Data.List.NonEmpty(NonEmpty(..), some1)
+import Data.List (mapAccumL)
 import WarehousePlanner.Type
 import Data.Foldable qualified as F
 import Control.Monad(fail)
 import WarehousePlanner.Base
-import Data.Monoid (Last(..))
 import Data.Map qualified as Map
 import WarehousePlanner.Expr
 import WarehousePlanner.ShelfOp(AbsRel(..), AdjustMode(..))
 import Data.Text (splitOn)
 import Control.Monad.Combinators.Expr (makeExprParser, Operator(..))
+import Control.Monad.State(runStateT, StateT(..))
+import Control.Monad.Except(throwError)
 
 -- import WarehousePlanner.WPL.PrettyPrint2
 
@@ -330,7 +331,7 @@ instance Parsable Statement where
                              return $ Cases $ fmap (\st -> Case st Nothing) (c:|cs)
                           , withStatement "trace:pretty" do
                               lexeme1 ("trace:pretty" <|> "t:p")
-                              descM <- lexeme $ o1  ["m"]
+                              descM <- parseOptions $ om ("":msgK)
                               return $ PrettyPrint (fromMaybe "T:P" descM)
                           , Action <$> p 
                           ]
@@ -587,12 +588,12 @@ instance Parsable Command where
   p = dlabel "command" $ asum
         [ do -- Move
             exitMode <- (lexeme1 "to^" $> ExitOnTop) <|> (lexeme1 "to>" $> ExitLeft) 
-            (sourceM, pmode, orules) <- o3 boxesK pmodeK oRulesK
+            (sourceM, pmode, orules) <- parseOptions $ (,,) <$> om0 boxesK <*> om pmodeK <*> om oRulesK
             shelf <-  p
             return $ Move sourceM pmode (fromMaybe [] orules) $ Right $ singleton (exitMode, shelf)
         , do -- Move, the exitMode is after the options
             lexeme "to " -- avoid collision with toggle
-            (sourceM, pmode, orules) <- o3 boxesK pmodeK oRulesK
+            (sourceM, pmode, orules) <- parseOptions $ (,,) <$> om boxesK <*> om pmodeK <*> om oRulesK
             exit'shelves <- ( Right <$> some1 ( liftA2 (,) (lexeme p) p)  )
                            <|> (Left <$> lexeme p ) -- automod just one selector withoun ^ or >
             return $ Move sourceM pmode (fromMaybe [] orules) $ exit'shelves
@@ -640,7 +641,8 @@ instance Parsable Command where
              return $ SelectBoxRanges boundary selector
         , do -- Tam
            lexeme1 "tam"
-           orules <- o1 oRulesK
+           -- orules <- o1 oRulesK
+           orules <- parseOptions $ om0 oRulesK
            tagLoc <- lexeme1 $ str <?> "loc#tag" --  takeWhile1P (Just "loc#tag") (not . isSpace)
            return $ TagAndMove tagLoc (fromMaybe [] orules)
         , lexeme1 "delete" >> return Delete
@@ -662,7 +664,7 @@ instance Parsable Command where
             return $ TraceCount (fromMaybe "T:C" descM)
         , do -- TraceBoxes
            lexeme1 $ asum ["trace:boxes", "trace:box", "t:b"]
-           (descM, propM) <- o2 msgK propK
+           (descM, propM) <- parseOptions ( (,) <$> om0 msgK <*> om propK )
            return $ TraceBoxes (fromMaybe "T:B" descM) propM
         , do -- TraceShelves
             (lexeme1 $ "trace:shelves" <|> "t:s")
@@ -707,8 +709,11 @@ instance Parsable Command where
         , withStatement "shelf:resize" do
                         lexeme1 $ "shelf:resize"
                         sel <- p
-                        boxM <- o1 boxesK
-                        (lsm, wsm, hsm) <- o3 ["l", "length"] ["w", "width"] ["h", "height"]
+                        -- boxM <- o1 boxesK
+                        (boxM, lsm, wsm, hsm) <- parseOptions $ (,,,) <$> om boxesK
+                                                                      <*> om lengthK
+                                                                      <*> om widthK
+                                                                      <*> om heightK
                         let defRef = parseExpr "{}"
                         let [ls, ws, hm] = map (fromMaybe defRef ) [lsm, wsm, hsm]
                         return $ ResizeShelf sel boxM ls ws hm
@@ -723,19 +728,20 @@ instance Parsable Command where
         , withStatement "shelf:split" do
                         lexeme1 $ "shelf:split"
                         sel <- p
-                        boxM <- o1 boxesK
-                        (lsm, wsm, hsm) <- o3 ["l", "length"] ["w", "width"] ["h", "height"]
-                        let [ls, ws, hm] = map (fromMaybe [] ) [lsm, wsm, hsm]
-                        return $ SplitShelf sel boxM ls ws hm
+                        (boxM, ls, ws, hs) <- parseOptions $ (,,,) <$> om boxesK
+                                                                      <*> os lengthK
+                                                                      <*> os widthK
+                                                                      <*> os heightK
+                        return $ SplitShelf sel boxM ls ws hs
         , do
                         lexeme1 "swap"
-                        (debugPrefixM, stickym) <- o2 ["debug", "d"] ["sticky", "s"]
+                        (debugPrefixM, stickym) <- parseOptions $ (,) <$> om debugK <*> os stickyK -- ["debug", "d"] ["sticky", "s"]
                         selector <- p
-                        let stickies = maybe [] (splitOnNonEscaped "#") stickym
+                        let stickies =  concatMap (splitOnNonEscaped "#") stickym
                         return $ SwapBoxes selector debugPrefixM stickies
         , withStatement "fill" do
             lexeme1 "fill"
-            (posM, locM) <- lexeme $ o2 ["pos", "p"]  ["loc", "l"]
+            (posM, locM) <- parseOptions $ (,) <$> om posK <*> om locK
             return $ FillShelves locM posM
         , do
             lexeme1 "run"
@@ -744,15 +750,19 @@ instance Parsable Command where
             return $ RunShelfActions debug sel
         , withStatement "shelf:action" do
             lexeme1 ("shelf:action" <|> "saction")
-            (depM, extraM, breakM, orderM, pickM, stockM) <- o6 ["dependencies", "dependency", "dep", "deps", "d"]
-                                              ["extra", "extra-dep", "x-dep", "x"]
-                                              ["start", "break"]
-                                              ["order"]
-                                              ["pick"]
-                                              ["stock"]
-            return $ \action -> SetShelfAction {ssaDependencies=unoptm depM, ssaExtraDependencies=unoptm extraM
+            (deps, extras, breakM, orderM, picks, stocks, backDeps) <- parseOptions $
+                           (,,,,,,) <$> os depK 
+                                   <*> os extraK
+                                   <*> om startK
+                                   <*> om orderK
+                                   <*> os pickK
+                                   <*> os stockK
+                                   <*> os backDepK
+
+            return $ \action -> SetShelfAction {ssaDependencies=deps, ssaExtraDependencies=extras
                                     , ssaBreak =breakM, ssaOrder=orderM
-                                    , ssaPick = unoptm pickM, ssaStock = unoptm stockM
+                                    , ssaPick = picks, ssaStock = stocks
+                                    , ssaBacks = backDeps
                                     , ssaAction = action
                                     }
         , do 
@@ -780,13 +790,34 @@ instance Parsable Command where
 
 
         ]
-        where msgK = [ "msg",  "message", "m"]
-              boxesK =  [ "boxes", "box", "b"]
-              pmodeK = [ "pmode" , "p"]
-              oRulesK = [ "orules" , "o"]
-              propK = [ "prop", "property", "pr" ]
-              -- shelvesK = ["shelf", "shelves", "s"]
-              forK = ["for", "f"]
+
+
+-- Keys
+msgK, boxesK, pmodeK, oRulesK, propK, forK, lengthK, widthK, heightK :: [Text]
+debugK, stickyK, locK, posK :: [Text]
+-- shelvesK 
+msgK = [ "msg",  "message", "m"]
+boxesK =  [ "boxes", "box", "b"]
+pmodeK = [ "pmode" , "p"]
+oRulesK = [ "orules" , "o"]
+propK = [ "prop", "property", "pr" ]
+-- shelvesK = ["shelf", "shelves", "s"]
+forK = ["for", "f"]
+lengthK = ["length", "l"]
+widthK = ["width", "w"]
+heightK = ["height", "h"]
+debugK = ["debug", "d"]
+stickyK  = ["sticky", "s"]
+posK = ["pos"]
+locK = ["loc"]
+depK, extraK, startK, orderK, pickK, stockK, backDepK :: [Text]
+depK = ["dependencies", "dependency", "dep", "deps", "d"]
+extraK = ["extra", "extra-dep", "x-dep", "x"]
+startK = ["start", "break"]
+orderK = ["order"]
+pickK = ["pick"]
+stockK = ["stock"]
+backDepK = ["back-dep", "back-deps", "back-dependencies"]
               
 -- * Selector
 instance Parsable BoxSelector where
@@ -930,8 +961,8 @@ instance Parsable [AbsRel(Expr Text)] where
 
 newtype Options a = Options {unOptions :: [a] } 
    deriving (Show, Eq)
-unoptm :: Maybe (Options a) -> [a]
-unoptm = maybe [] unOptions
+_unoptm :: Maybe (Options a) -> [a]
+_unoptm = maybe [] unOptions
 
 instance Parsable a => Parsable (Options a) where
   p = do
@@ -954,72 +985,12 @@ o keys@(k:_) = do
 o0 :: Show a => Parsable a => [Text] -> MParser a
 o0 keys = o (keys ++ [""])
 
-combine2 :: Show a => Show b => MParser a -> MParser b -> MParser (Maybe a, Maybe b)
-combine2 pa pb = do
-     es <- some $ lexeme (((,Nothing) . Just)  <$> try pa <|> ((Nothing,) . Just) <$> pb )
-     return case nonEmpty $ map (bimap Last Last) es of 
-        Nothing -> (Nothing, Nothing)
-        Just ne -> bimap (getLast) (getLast) $ sconcat ne
-
-combine3 :: Show a => Show b => Show c  => MParser a -> MParser b -> MParser c -> MParser (Maybe a, Maybe b, Maybe c)
-combine3 pa pb pc = do
-    (am, bcm) <- combine2 pa (combine2 pb pc)
-    let (bm, cm) = fromMaybe (Nothing, Nothing) bcm
-    return $ (am, bm, cm)
-
 o1 :: Show a => Parsable a => [Text] -> MParser (Maybe a)
 o1 = optional . o0
 
-o2 :: Show a => Show b => Parsable a => Parsable b => [Text] -> [Text] -> MParser (Maybe a, Maybe b)
-o2 a b = do
-    checkForDuplicate [a, b ]
-    fromMaybe (Nothing, Nothing) <$> ( optional $ combine2 (o0 a) (o b) )
-
-o3 :: (Parsable a, Parsable b, Parsable c, Show a, Show b, Show c) => [Text] -> [Text] -> [Text] -> MParser (Maybe a, Maybe b, Maybe c)
-o3 ka kb kc = do
-    checkForDuplicate [ka, kb, kc]
-    (am, bm, cm) <- fromMaybe (Nothing, Nothing, Nothing) <$> ( optional $ combine3 (o0 ka) (o kb) (o kc))
-    return (am, bm, cm)
-
-o4 :: (Parsable a, Parsable b, Parsable c, Parsable d, Show a, Show b, Show c, Show d) => [Text] -> [Text] -> [Text] -> [Text] -> MParser (Maybe a, Maybe b, Maybe c, Maybe d)
-o4 ka kb kc kd = do
-    checkForDuplicate [ka, kb, kc, kd]
-    (ab, cd) <- fromMaybe (Nothing, Nothing) <$>
-        optional (combine2 (combine2 (o0 ka) (o kb)) (combine2 (o kc) (o kd)))
-    let (a, b) = fromMaybe (Nothing, Nothing) ab
-        (c, d) = fromMaybe (Nothing, Nothing) cd
-    return (a, b, c, d)
-
-o5 :: (Parsable a, Parsable b, Parsable c, Parsable d, Parsable e, Show a, Show b, Show c, Show d, Show e) => [Text] -> [Text] -> [Text] -> [Text] -> [Text] -> MParser (Maybe a, Maybe b, Maybe c, Maybe d, Maybe e)
-o5 ka kb kc kd ke = do
-    checkForDuplicate [ka, kb, kc, kd, ke]
-    (abc, de) <- fromMaybe (Nothing, Nothing) <$>
-        optional (combine2 (combine3 (o ka) (o kb) (o kc)) (combine2 (o kd) (o ke)))
-    let (a, b, c) = fromMaybe (Nothing, Nothing, Nothing) abc
-        (d, e) = fromMaybe (Nothing, Nothing) de
-    return (a, b, c, d, e)
-
-o6 :: (Parsable a, Parsable b, Parsable c, Parsable d, Parsable e, Parsable f, Show a, Show b, Show c, Show d, Show e, Show f) => [Text] -> [Text] -> [Text] -> [Text] -> [Text] -> [Text] -> MParser (Maybe a, Maybe b, Maybe c, Maybe d, Maybe e, Maybe f)
-o6 ka kb kc kd ke  kf = do
-    checkForDuplicate [ka, kb, kc, kd, ke, kf]
-    (abc, def) <- fromMaybe (Nothing, Nothing) <$>
-        optional (combine2 (combine3 (o0 ka) (o kb) (o kc)) (combine3 (o kd) (o ke) (o kf)))
-    let (a, b, c) = fromMaybe (Nothing, Nothing, Nothing) abc
-        (d, e, f) = fromMaybe (Nothing, Nothing, Nothing) def
-    return (a, b, c, d, e, f)
 
 -- | Check that all set of key don't have duplicate
 -- raise a parsing in error if needed
-checkForDuplicate :: [[Text]] -> MParser ()
-checkForDuplicate keyss = let
-    keysWithCount = Map.fromListWith (+) $ map (,1 :: Int) $ concat keyss
-    in case Map.filter (>1) keysWithCount  of
-        dupMap | null dupMap  -> return ()
-        dupMap ->  let errors = [ ErrorFail $ "'" <> unpack k <> ": used for different options"
-                                | k <- keys dupMap
-                                ]
-                   in P.registerFancyFailure $ setFromList errors
-
 
 {- rST::wpl-condition
  
@@ -1067,3 +1038,162 @@ instance Parsable AdjustMode where
                <|> "push" $> PushCurrent
                <|> "pull" $> PullCurrent
              )
+             
+-- * Options
+  
+instance Parsable (Text, [Option]) where
+   p = asum $ [ go boxesK $ OBoxes <$> p
+              , go pmodeK $ OPartitionMode <$> p
+              , go oRulesK $ ORules <$> p
+              , go ("" : msgK) $ OText <$> p
+              , go propK $ OText <$> p
+              , go debugK $ OText <$> p
+              , go stickyK $ OText <$> p
+              , go locK $ OText <$> p
+              , go posK $ OText <$> p
+              , go lengthK $ dimp
+              , go widthK $ dimp
+              , go heightK $ dimp
+              , go orderK $ OBoxNumber <$> p
+              , go startK $ OSlotBreak <$> p
+              ] <>
+              [ go shelf $ OShelfSelector <$> p
+              | shelf <- [ depK, extraK, backDepK ]
+              ] <>
+              [ go box $ OBoxes <$> p
+              | box <- [ pickK, stockK ]
+              ]
+      where go :: [Text] -> MParser Option -> MParser (Text, [Option])
+            go keys@(k:_) parser = try $ lexeme do 
+                                      _e <- asum $ map (string . (<>":"))  keys
+                                      -- @t traceShowM ("PARSED", _e)
+                                      --  os <- sepBy1 (lexeme parser (try $ space1 >> ":")
+                                      os <- sepBy1 (try $ parser) (":") -- @o
+                                      -- @O o <- parser
+                                      -- @O let os = [o]
+                                      -- @t traceShowM os
+                                      return (k, os)
+            go [] _ = error "the unexpected happend!"
+            dimp = ( OAbsRel <$> p ) <|> (OExpr <$> p)
+
+
+type OptionMap = Map Text [Option]
+instance Parsable (Map Text [ Option ]) where
+   p = do
+          key0'options :: [(Text, [Option])] <- sepBy  p space
+          -- key , possibly empty and with duplicate
+          -- the first empty key is empty
+          -- but other should use the previous key
+          let (_, key'options) = mapAccumL (\previousKey (k, os) -> let newKey = if k == ""
+                                                                                then previousKey
+                                                                                else k
+                                                                   in (newKey, (newKey, os))
+                                           )                  
+                                           ""
+                                           key0'options
+          return $ Map.fromListWith (flip (<>) ) key'options
+
+getOptions :: FromOption a => [Text] -> OptionMap -> (Either Text [ a ] , OptionMap)
+getOptions keys options = let
+   (ins, outs) = Map.partitionWithKey (\k _ -> k `elem` keys) options
+   toOption o = case fromOption o of
+                  Right x   -> Right x
+                  Left e -> Left . pack $ show keys <> ":" <> show o <> unpack e
+   optionsE = toOption `traverse` concatMap toList ins
+   in (optionsE, outs)
+
+_getOptionM :: Show a => FromOption a => [Text] -> OptionMap -> (Either Text (Maybe a), OptionMap)
+_getOptionM keys options = first go (getOptions keys options)
+   where go x = case x of
+                     Right [] -> Right Nothing
+                     Right [a] -> Right (Just a)
+                     Right as -> Left $ "Too many values for keys: " <> pack (show keys) <> " " <> pack (show as)
+                     Left e -> Left e
+
+os, _os0 :: Show a => FromOption a => [Text] -> StateT OptionMap (Either Text) [a]
+os keys = StateT \omap ->  
+    let (r, omap') = getOptions keys omap
+    in case r of 
+       Left e -> Left e
+       Right os -> Right (os, omap')
+    
+om, om0 :: (Show a , FromOption a) => [Text] -> StateT OptionMap (Either Text) (Maybe a)
+om keys = do
+  os <- os keys 
+  case os of
+     [] -> return Nothing
+     [a] -> return (Just a)
+     as -> throwError $ "too many values for keys" <> pack (show keys) <> " " <> pack (show as)
+  
+om0 keys = om ("":keys)
+_os0 keys = os ("":keys)
+
+parseOptions :: StateT OptionMap (Either Text) a -> MParser a
+parseOptions optionParser = do
+   options :: OptionMap <- p
+   case runStateT optionParser options of
+      Left e -> fail $ unpack e
+      Right (opts, leftovers)  | null leftovers -> return opts
+      Right (_, leftovers)  -> fail $ show "unexpected keys" <> show leftovers
+
+class FromOption a where
+   fromOption :: Option -> Either Text a
+   
+instance FromOption (CSelector BoxSelector) where
+  fromOption o = case o of 
+                  OBoxes sel -> Right sel
+                  _ -> Left " is not CBox selector"
+instance FromOption BoxSelector where
+  fromOption o = case o of 
+                  OBoxes (CSelector sel) -> Right sel
+                  _ -> Left " is not Box selector"
+                  
+instance FromOption Text where
+  fromOption o = case o of
+                  OText text -> Right text
+                  _ -> Left " is not Text"
+
+instance FromOption PartitionMode where
+  fromOption o = case o of 
+                   OPartitionMode pmode -> Right pmode
+                   _ -> Left " is not a partition ode"
+
+instance FromOption [OrientationStrategy] where
+  fromOption o = case o  of
+                  ORules r -> Right r
+                  _ -> Left " are not orules"
+
+instance FromOption (Expr Text) where
+  fromOption o = case o of 
+                  OExpr ex -> Right ex
+                  OAbsRel (Rel ex ) -> Right ex
+                  _ -> Left " is not an expression"
+instance FromOption (AbsRel (Expr Text)) where
+  fromOption o = case o of 
+                  OAbsRel ex -> Right ex
+                  OExpr ex -> Right (Rel ex)
+                  _ -> Left " is not an absolute/relative expression"
+
+instance FromOption ShelfSelector where 
+   fromOption o = case o of
+                    OShelfSelector sel -> Right sel
+                    _ -> Left " is not a shelf selector"
+
+instance FromOption SlotBreak where 
+   fromOption o = case o of 
+                   OSlotBreak bk -> Right bk
+                   _ -> Left " is not a slot break"
+              
+instance FromOption BoxNumberSelector where
+   fromOption o = case o of
+                      OBoxNumber n -> Right n
+                      _ -> Left " is not a number selector"
+
+instance FromOption (Selector Shelf) where
+   fromOption o = case o of
+                      OShelfSelector (ShelfSelector SelectAnything sel) -> Right sel
+                      _ -> Left " is not a simple selector"
+
+-- parseOptions :: MParser (Map Text Option)
+--
+-- parseOptions = 
