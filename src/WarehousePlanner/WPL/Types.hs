@@ -7,6 +7,7 @@ import WarehousePlanner.Type
 import WarehousePlanner.Selector(printBoxSelector, printShelfSelector)
 import WarehousePlanner.Expr (Expr(..))
 import WarehousePlanner.ShelfOp(AbsRel, AdjustMode)
+import WarehousePlanner.Rearrange.Types
 import Data.List.NonEmpty as NE
 
 
@@ -55,6 +56,11 @@ data Command = Move { cSource :: Maybe CBoxSelector
                               }
              | AdjustShelf AdjustMode (Maybe (CSelector ShelfSelector))
              | FreezeBoxesOrder (Maybe (CSelector BoxSelector))
+             | Rearrange { rarDebug :: Maybe Text
+                         , rarDead  :: Maybe Text
+                         , rarStickyTags :: [Text]
+                         , rarShelfStrategies :: NonEmpty (CSelector ShelfSelector, ShiftStrategy)
+                         }
      deriving (Show, Eq)
      {-
        deriving Eq

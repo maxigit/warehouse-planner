@@ -1,11 +1,15 @@
 {-# LANGUAGE NamedFieldPuns, ViewPatterns #-}
 {-# Language CPP #-}
 module WarehousePlanner.Rearrange
+( module WarehousePlanner.Rearrange
+, module WarehousePlanner.Rearrange.Types
+)
 where 
 
 import ClassyPrelude;
 import qualified Prelude
 import WarehousePlanner.Base
+import WarehousePlanner.Rearrange.Types
 import WarehousePlanner.Slices
 import WarehousePlanner.Move
 import WarehousePlanner.Expr
@@ -22,13 +26,6 @@ import GHC.Utils.Monad (mapAccumLM)
 import Data.List (unfoldr)
 import Data.Semigroup(Arg(..))
 -- * Type {{{1
-data ShiftStrategy = ShiftAll | StayInPlace deriving (Show, Eq)
-
-data ForUnused = DeleteUnused | KeepUnused 
-     deriving (Show, Eq)
- 
-data ForGrouping = Don'tGroup | GroupByContent | GroupBySelector
-     deriving (Show, Eq)
 
 -- * Export {{1
 rearrangeBoxesByContent ::  Maybe Text -> ForUnused -> ForGrouping -> TagsOperations -> (Box s -> Bool) -> (Text -> Bool) -> BoxSelector -> [(Box s -> Maybe (Shelf s) -> Bool, ShiftStrategy)] -> WH s [Box s]
@@ -270,53 +267,7 @@ freezeOrder boxesInOrder =  do
                     }
             
 -- * Filling shelve
-data MakeDimension = MakeDimension 
-                     { mdShelfBoxToDim :: Dimension -> Dimension -> Dimension -> Dimension -- ^ shelf box dimension to update
-                     , mdDescription :: Text
-                     } 
-instance Show MakeDimension where show =  unpack .  mdDescription
-mkDim0 :: MakeDimension
-mkDim0 = MakeDimension (\_ _ _ -> mempty) "0" 
 
--- | Misc command to fill a shelf
-data FillCommand s = FCBox (Box s) (Maybe Orientation)
-                 | FCBoxWithPosition (Box s) Position
-                 | FCSkip
-                 | FCNewDepth
-                 | FCNextColumn
-                 | FCSetOrientation Orientation
-                 | FCResetOrientation
-                 | FCSetIgnoreDimension Bool
-                 | FCSetOrientationStrategy PartitionMode OrientationStrategy MakeDimension
-                 | FCClearNextPositions
-                 | FCSetLastBox MakeDimension
-                 | FCSetOffset MakeDimension
-                 | FCUseCurrentBox -- marker to insert current box dimension
-     deriving (Show)
-     
--- | Internal state used to keep track of the filling state process
-data FillState = FillState
-               { fOffset :: Dimension
-               , fLastBox_ :: Dimension -- ^ last orientated box
-               , fMaxCorner :: Dimension
-               , fLastOrientation :: Maybe Orientation
-               -- , fNextPositions :: [Position] -- positions to use next in case of complex orientation strategy
-               , fIgnoreDimension :: Bool -- ^ If true reuse the dimension of the lats box instead of the current one
-               -- Usefull to force slightly bigger box or fit smaller box without altering the overall layout
-               , fNextPositions :: Slices Double Position 
-               , fLastOrientationStrategy :: Maybe (PartitionMode, OrientationStrategy, Dimension) -- ^ with initial offset
-               }
-               deriving Show
-
-emptyFillState :: FillState
-emptyFillState = FillState { fOffset = Dimension 0 0 0
-                           , fLastBox_  = Dimension 0 0 0
-                           , fMaxCorner = Dimension 0 0 0
-                           , fLastOrientation = Nothing
-                           , fIgnoreDimension = False
-                           , fNextPositions = mempty
-                           , fLastOrientationStrategy = Nothing
-                           }
 -- | Fill shelf with box in the given order. regardless if boxes fit or not.
 -- Checking can be done later if needed.
 -- This is used force boxes in a shelf when we know (from barcode scanning

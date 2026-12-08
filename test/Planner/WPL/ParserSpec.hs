@@ -7,6 +7,7 @@ import Test.Hspec hiding (Selector)
 import WarehousePlanner.WPL.Parser
 import WarehousePlanner.WPL.Types
 import WarehousePlanner.Type
+import WarehousePlanner.Rearrange.Types
 import WarehousePlanner.Expr
 import WarehousePlanner.ShelfOp(AbsRel(..), AdjustMode(..))
 import WarehousePlanner.WPL.PrettyPrint
@@ -314,6 +315,11 @@ instance Arbitrary AdjustMode where
    arbitrary = genericArbitrary
    shrink = genericShrink
    
+deriving instance Generic ShiftStrategy
+instance Arbitrary ShiftStrategy where
+   arbitrary = genericArbitrary
+   shrink = genericShrink
+
 instance Arbitrary Text where
    arbitrary = elements ( [singleton c <> suf
                           | c <- ['A'..'Z']

@@ -24,7 +24,7 @@ import Control.Monad(zipWithM_, zipWithM)
 import Data.Set qualified as Set
 import Data.Map qualified as Map
 import Control.Monad.State(gets)
-import Data.List (nub)
+import Data.List (nub, mapAccumL)
 import Data.Proxy
 import GHC.Utils.Monad (mapAccumLM)
 import Data.Text (splitOn, takeEnd, replace)
@@ -612,6 +612,39 @@ executeCommand ec command = case command of
                                       Just sel -> narrowCSelector sel ec
        adjustShelves mode shelves
        return ec
+  
+    Rearrange debugPrefix deadM stickyTags shelfSelector'strategys -> do
+      boxes <- getBoxes ec
+      let mkInBucket (sel, strat) =  do
+              ecForBucket <- narrowCSelector sel ec
+              shelves_ <- getShelves ecForBucket
+              let shelfIdSet = Set.fromList $ map (Just . shelfId) shelves_
+                  --                               ^^^^
+                  --                                 |
+                  --                                 +---- boxShelf returns a Maybe Shelfid
+                  --                                       So the map as a Maybe ShelfId type.
+              traceShowM ( "BUCKET", sel, map shelfName shelves_ )
+              return (\box _ -> boxShelf box `member` shelfIdSet, strat)
+      inBucket'strategys <- mapM mkInBucket $ toList shelfSelector'strategys
+
+      let boxesByContent = groupBy ((==) `on` boxKey) $ sortOn boxKey boxes
+          boxKey box = (boxStyle box, boxContent box)
+      shiftedss <- forM boxesByContent
+                        \bs -> shiftUsedBoxes debugPrefix
+                               (not . flip tagIsPresent (fromMaybe "dead" deadM))
+                               (`elem` stickyTags)
+                               bs
+                               inBucket'strategys
+      -- compute the new Ec so that the new boxes are in the new order
+      boxPs <- getBoxPs ec
+      let boxMap = Map.fromList [ (boxId box, p) | (box, p) <- boxPs ]
+          (leftovers, shift'Ps ) =  mapAccumL (\b'Map shifted -> case Map.splitLookup (boxId shifted) b'Map of 
+                                                                        (_, Nothing, _) -> error "The unexpected happened"
+                                                                        (m1, Just p, m2) -> (m1 <> m2, (boxId shifted, p))
+                                              ) boxMap
+                                              (concat shiftedss)
+
+      return ec { ecParent = Just ec, ecBoxes = InExcluded (Just shift'Ps) (Just $ Map.toList leftovers) }
        
 
 

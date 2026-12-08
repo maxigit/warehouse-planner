@@ -7,6 +7,7 @@ where
 import ClassyPrelude hiding(group)
 import WarehousePlanner.WPL.Types
 import WarehousePlanner.Type
+import WarehousePlanner.Rearrange.Types
 import WarehousePlanner.Base(printTagOperations, printSlotBreak)
 import Data.List.NonEmpty (NonEmpty(..))
 import WarehousePlanner.Selector (printBoxSelector, printShelfSelector, printNumberSelector)
@@ -205,7 +206,17 @@ pCommand = \case
                                  PullCurrent -> "shelf:pull"
                                  _ -> "shelf:adjust" <+> pAdjustMode mode
                             <> opt "for" pCShelf selm
-
+   Rearrange debugPrefix deadM stickyTags shelfSelector'strategys -> "rar:content"
+                                                           <> optWithDefault "debug" null pretty  debugPrefix
+                                                           <> optWithDefault "dead" null pretty  deadM
+                                                           <> optWithDefault "sticky" null (pretty . intercalate "#" ) (Just stickyTags)
+                                                           <+> "("
+                                                           <+> cat ( punctuate " > "  [ (if inplace then "inplace:" else mempty) <> pCShelf shelf 
+                                                                                     | (shelf, strat) <- reverse $ toList shelfSelector'strategys
+                                                                                     , let inplace = strat == StayInPlace
+                                                                                     ]
+                                                                  )
+                                                           <+> ")"
                                               
 
 pBoxSelector sel = let t =  printBoxSelector sel

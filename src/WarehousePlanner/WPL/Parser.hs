@@ -9,6 +9,7 @@ where
 import ClassyPrelude hiding(some, many, try, (<|))
 import WarehousePlanner.Selector (MParser, parseSelector, parseShelfSelector, parseBoxSelectorWithDef, splitOnNonEscaped, parseBoxNumberSelector)
 import WarehousePlanner.WPL.Types
+import WarehousePlanner.Rearrange.Types
 import Text.Megaparsec as P hiding((<?>))
 import Text.Megaparsec.Char.Lexer qualified as L
 import Text.Megaparsec.Debug qualified as P
@@ -786,15 +787,19 @@ instance Parsable Command where
                             
             selM <- o1 forK
             return $ AdjustShelf mode selM
-
-
-
+        , do
+           lexeme1 "rar:content"
+           (debugm ,deadm, stickys) <- parseOptions $ (,,) <$>  om debugK <*> om deadK <*> os stickyK
+           (bs:box'strats) <- (try $ reverse <$> between (lexeme1 "(") (lexeme ")") (sepBy1 parseShelfWithStrategy (lexeme ">"))
+                         <|>  between (lexeme1 "(") (lexeme  ")") (sepBy1 parseShelfWithStrategy (lexeme "<"))
+                         )
+           return $ Rearrange debugm deadm stickys (bs :| box'strats)
         ]
 
 
 -- Keys
 msgK, boxesK, pmodeK, oRulesK, propK, forK, lengthK, widthK, heightK :: [Text]
-debugK, stickyK, locK, posK :: [Text]
+debugK, deadK, stickyK, locK, posK :: [Text]
 -- shelvesK 
 msgK = [ "msg",  "message", "m"]
 boxesK =  [ "boxes", "box", "b"]
@@ -807,6 +812,7 @@ lengthK = ["length", "l"]
 widthK = ["width", "w"]
 heightK = ["height", "h"]
 debugK = ["debug", "d"]
+deadK = ["dead"]
 stickyK  = ["sticky", "s"]
 posK = ["pos"]
 locK = ["loc"]
@@ -1048,6 +1054,7 @@ instance Parsable (Text, [Option]) where
               , go ("" : msgK) $ OText <$> p
               , go propK $ OText <$> p
               , go debugK $ OText <$> p
+              , go deadK $ OText <$> p
               , go stickyK $ OText <$> p
               , go locK $ OText <$> p
               , go posK $ OText <$> p
@@ -1194,6 +1201,12 @@ instance FromOption (Selector Shelf) where
                       OShelfSelector (ShelfSelector SelectAnything sel) -> Right sel
                       _ -> Left " is not a simple selector"
 
+parseShelfWithStrategy :: MParser (CSelector ShelfSelector, ShiftStrategy)
+parseShelfWithStrategy = do 
+   stratM <- optional $ (lexeme "inplace:") $> StayInPlace
+   boxSelector <- lexeme p
+   return (boxSelector, fromMaybe ShiftAll stratM)
+   
 -- parseOptions :: MParser (Map Text Option)
 --
 -- parseOptions = 

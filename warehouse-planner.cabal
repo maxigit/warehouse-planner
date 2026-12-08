@@ -98,6 +98,7 @@ library
       WarehousePlanner.Org.Internal
       WarehousePlanner.Org.Types
       WarehousePlanner.Rearrange
+      WarehousePlanner.Rearrange.Types
       WarehousePlanner.Repl
       WarehousePlanner.Report
       WarehousePlanner.Selector
