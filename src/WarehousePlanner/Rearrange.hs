@@ -23,7 +23,7 @@ import Control.Monad.State (modify, gets)
 import Data.Set qualified as Set
 import Data.Map qualified as Map
 import GHC.Utils.Monad (mapAccumLM)
-import Data.List (unfoldr)
+import Data.List (unfoldr, mapAccumL)
 import Data.Semigroup(Arg(..))
 -- * Type {{{1
 
@@ -82,8 +82,10 @@ showkey = intercalate " " . map go where
 shiftUsedBoxes :: forall s . Maybe Text -> (Box s -> Bool) -> (Text -> Bool) -> [Box s] -> [(Box s -> Maybe (Shelf s) -> Bool, ShiftStrategy)] -> WH s [Box s]
 shiftUsedBoxes debugPrefix isUsed isSticky boxes inBucket'strategies = do
   box'shelves <- mapM (\b -> (return $ boxShelf b) >>= mapM findShelf >>= \s -> return (b, s)) boxes
-  let boxWithBuckets0 = map mkBucket inBucket'strategies
-      mkBucket (inBucket, strategy) = (map fst $ filter (uncurry inBucket) box'shelves, strategy)
+  let (box'shelvesNotInBucket , boxWithBuckets1) = mapAccumL mkBucket box'shelves inBucket'strategies
+      mkBucket b'ss (inBucket, strategy) = let (box'shelfIns, box'shelfOuts) = partition (uncurry inBucket) b'ss
+                                           in (box'shelfOuts, (map fst box'shelfIns, strategy))
+      boxWithBuckets0 = boxWithBuckets1 <> [ (map fst box'shelvesNotInBucket, ShiftAll) ]
   boxWithBuckets <- case debugPrefix of 
                        Nothing -> return boxWithBuckets0
                        Just prefix -> zipWithM  (\(boxes, strategy) bucket -> do
