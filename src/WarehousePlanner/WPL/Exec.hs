@@ -623,7 +623,6 @@ executeCommand ec command = case command of
                   --                                 |
                   --                                 +---- boxShelf returns a Maybe Shelfid
                   --                                       So the map as a Maybe ShelfId type.
-              traceShowM ( "BUCKET", sel, map shelfName shelves_ )
               return (\box _ -> boxShelf box `member` shelfIdSet, strat)
       inBucket'strategys <- mapM mkInBucket $ toList shelfSelector'strategys
 
