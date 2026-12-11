@@ -87,13 +87,15 @@ runShelfAction runAction others source = do
                                                                    ]
                                              )
       -- push all shelves
-      let shelvesToPush = filter (not . flip tagIsPresent "@back-locked") $ toList shelves
+      let shelvesToPush = nub $ sort $ filter (not . flip tagIsPresent "@back-locked") $ toList shelves <> extraDepShelves
+          shelfEmpty = null . _shelfBoxes
       adjustShelves PushCurrent shelvesToPush
       r <- runAction source
-      adjustShelves PullCurrent =<< mapM (findShelf . shelfId) shelvesToPush
-      --                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-      --                                      |
-      --                                      +-------- shelves need to be reloaded to get their new dimensions
+      adjustShelves PullCurrent . filter (not . shelfEmpty ) =<< mapM (findShelf . shelfId) shelvesToPush
+      --                          ^^^^^^^^^^^^^^^^^^^^^^^^^^     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      --                                         |                         |
+      --                                         |                         +-------- shelves need to be reloaded to get their new dimensions
+      --                                         +---------------------------------- don't pull empty shelves, the get a 0 width and are not usable afterward
       return r
       
   
