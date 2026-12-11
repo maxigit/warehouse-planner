@@ -561,7 +561,7 @@ executeCommand ec command = case command of
                                                                     a
                                                              )
              when debug do
-                  traceShowM (saShelves action)
+                  traceShowM (map unShelfname $ saShelves action)
                   traceM . unpack $ prettyWPL statement
              void $ executeStatement narrowedEc statement
       runShelfActions run $ ShelfSelector SelectAnything 

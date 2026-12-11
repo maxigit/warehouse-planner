@@ -31,8 +31,9 @@ runShelfAction runAction others source = do
    let done = all isDone shelves
        isDone shelf = tagIsPresent shelf "@action-done"
 
+   let actionName = show . map unShelfname . toList $ saShelves source
    when (any (flip tagIsPresent "@action-running") shelves) do
-      error $ "LOOP detected when running action for " <> show (saShelves source)
+      error $ "LOOP detected when running action for " <> actionName
    unless done $ do 
       -- marks has running first to avoid loop
       forM_ shelves $ void . updateShelfTags (fromTag'Operations $ [("@action-running", SetTag)])
@@ -59,9 +60,19 @@ runShelfAction runAction others source = do
       -- exec dependencies first
       -- find it "others" (ie all other action) the one which matches the dependencies
       -- i.e. the actions for the dependencies
-      (depss, _) <- unzip <$> mapM (\dep -> partitionActions dep others) (saDependencies source <> saExtraShelves source <> backSelectors)
+      let dependSelectorss = [ saDependencies source , saExtraShelves source , backSelectors]
+      (depss, _) <- unzip <$> mapM (\dep -> partitionActions dep others) (concat dependSelectorss)
       let deps = concat depss
       mapM (runShelfAction runAction others) $ nubBy ((==) `on` saShelves) deps
+      
+      -- check all dependencies have been done or have an action setup.
+      depShelvess@[_, extraDepShelves, _] <- mapM ((concat <$>) . mapM findShelvesByBoxNameAndNames) dependSelectorss
+      let depNotDone = filter (not . flip tagIsPresent "@action-locked") (concat depShelvess)
+      unless (null depNotDone) do
+         error $ "The following shelves are used has a dependencies but have no rules associated. Please set an action or tag them with @action-locked :"
+               <> show (nub $ sort $ map (unpack . shelfName) depNotDone)
+               <> " while running action for " <> actionName
+
       
       -- empty content
       s0 <- defaultShelf
