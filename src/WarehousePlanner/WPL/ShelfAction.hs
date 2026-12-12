@@ -84,6 +84,9 @@ runShelfAction runAction others source = do
                                                                    , ("@action-used-deps", SetValues $ map unShelfname
                                                                                                      $ concatMap (toList . saShelves) deps
                                                                      )
+                                                                   , ("@action-used-back-deps", SetValues $ map shelfName
+                                                                                                     $ backShelves
+                                                                     )
                                                                    ]
                                              )
       -- push all shelves
