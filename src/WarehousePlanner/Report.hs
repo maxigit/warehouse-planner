@@ -892,7 +892,8 @@ shelvesReportFor ss = do
               styles = Set.fromList $ map boxStyle boxes
           return $ intercalate "," $
                  [ (shelfName shelf) -- name
-                 , intercalate "#" (flattenTags (shelfTag shelf))
+                 , pack $ show $ intercalate "#" (flattenTags (shelfTag shelf))
+                 --       ^^^^^^ add quote and replace newlines by \n
                  , intercalate ";" (toList styles)
                  ] <> map tshow
                  [ l,  w,  h
