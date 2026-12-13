@@ -37,7 +37,7 @@ import WarehousePlanner.History
 import WarehousePlanner.Move
 import WarehousePlanner.Selector
 import WarehousePlanner.Tiling
-import WarehousePlanner.ShelfOp(adjustShelves, AdjustMode(..))
+import WarehousePlanner.ShelfOp(adjustShelves, AdjustMode(..), getBackShelf)
 import ClassyPrelude hiding(or)
 import Control.Monad.ST.Unsafe(unsafeSTToIO)
 import System.IO.Unsafe(unsafePerformIO)
@@ -875,12 +875,13 @@ shelvesReportFor ss = do
       shelfRank shelf = fromMaybe (shelfName shelf) $ getTagValuem shelf "@key"
   ls <- mapM  report_ sorted
 
-  return $ ("name,tags,comment,length,width,height,usedLenght,usedWidth,usedHeight,leftLength,leftWidt,leftHeight,bottom,top" <>
+  return $ ("name,tags,comment,back,length,width,height,usedLenght,usedWidth,usedHeight,leftLength,leftWidt,leftHeight,bottom,top" <>
             ",lengthRatio,widthRatio,heightRatio,boxVolume,usedVolume,packingEfficiency"
            ) : ls
 
   where report_ :: Shelf s -> WH s Text
         report_ shelf = do
+          backM <- getBackShelf shelf
           let (Dimension l w h) = minDim shelf
           boxes <- findBoxByShelf shelf
           let Summary{..} = makeBoxesSummary boxes
@@ -895,6 +896,7 @@ shelvesReportFor ss = do
                  , pack $ show $ intercalate "#" (flattenTags (shelfTag shelf))
                  --       ^^^^^^ add quote and replace newlines by \n
                  , intercalate ";" (toList styles)
+                 , maybe "" shelfName backM
                  ] <> map tshow
                  [ l,  w,  h
                  , suMaxLength, suMaxWidth, suMaxHeight
