@@ -78,8 +78,8 @@ shelfSummaryToTable collapseHeight depthMode renderBoxes ssum@ShelvesSummary{..}
                                             DMFirstAndCount -> let prefix = case length boxes of
                                                                                1 -> emptyWidget
                                                                                l -> str (show (l-1)) <+> str "+"
-                                                               in str "[" <+> prefix <+> renderBoxes (take 1 boxes) <+> str "]"
-                                            DMFirst -> renderBoxes (take 1 boxes)
+                                                               in str "[" <+> prefix <+> renderBoxes (take 1 $ concat multi) <+> str "]"
+                                            DMFirst -> renderBoxes (take 1 $ concat multi)
                                             _ -> str "[" <+> hBox (map renderBoxes multi) <+> str "]"
          collapse xzy = let xyz = map transpose xzy
                         in map (transpose . map (sortOn (isJust)))  xyz
