@@ -15,16 +15,16 @@ import Data.List.NonEmpty (NonEmpty(..), nonEmpty)
 import Data.List(nub, nubBy)
 import Data.Text (replace)
 
-runShelfActions :: (ShelfAction Statement -> WH s ()) -> ShelfSelector -> WH s () 
+runShelfActions :: (ShelfAction Statement -> WH s r) -> ShelfSelector -> WH s [r] 
 runShelfActions runAction sel = do
    actionTexts <- getShelfActions
    case partitionEithers (map parseAction actionTexts) of
        ([], actions) -> do
           (sources, _others) <- partitionActions sel actions
-          mapM_ (runShelfAction runAction actions) sources
+          concat <$> mapM (runShelfAction runAction actions) sources
        (errs,_) -> error . unpack $ unlines errs
           
-runShelfAction :: (ShelfAction a -> WH s ()) -> [ShelfAction a] -> ShelfAction a -> WH s ()
+runShelfAction :: (ShelfAction a -> WH s r) -> [ShelfAction a] -> ShelfAction a -> WH s [r]
 runShelfAction runAction others source = do
    -- check if done
    shelves <- getShelfActionShelves source
@@ -34,7 +34,9 @@ runShelfAction runAction others source = do
    let actionName = show . map unShelfname . toList $ saShelves source
    when (any (flip tagIsPresent "@action-running") shelves) do
       error $ "LOOP detected when running action for " <> actionName
-   unless done $ do 
+   if done
+   then return []
+   else do 
       -- marks has running first to avoid loop
       forM_ shelves $ void . updateShelfTags (fromTag'Operations $ [("@action-running", SetTag)])
       
@@ -63,7 +65,7 @@ runShelfAction runAction others source = do
       let dependSelectorss = [ saDependencies source , saExtraShelves source , backSelectors]
       (depss, _) <- unzip <$> mapM (\dep -> partitionActions dep others) (concat dependSelectorss)
       let deps = concat depss
-      mapM (runShelfAction runAction others) $ nubBy ((==) `on` saShelves) deps
+      deprss <- mapM (runShelfAction runAction others) $ nubBy ((==) `on` saShelves) deps
       
       -- check all dependencies have been done or have an action setup.
       depShelvess@[_, extraDepShelves, _] <- mapM ((concat <$>) . mapM findShelvesByBoxNameAndNames) dependSelectorss
@@ -78,7 +80,7 @@ runShelfAction runAction others source = do
       s0 <- defaultShelf
       boxes <- filter (not . flip tagIsPresent "@action-locked") . concat <$> mapM findBoxByShelf shelves
       void $ mapM (assignShelf $ Just s0) boxes
-      forM_ shelves $ void . updateShelfTags (fromTag'Operations $ [ ("@action-done", SetTag)
+      fmap concat $ forM shelves $ void . updateShelfTags (fromTag'Operations $ [ ("@action-done", SetTag)
                                                                    , ("@action-running", RemoveTag)
                                                                    , ("@action-locked", SetTag)
                                                                    , ("@action-used-deps", SetValues $ map unShelfname
@@ -99,7 +101,7 @@ runShelfAction runAction others source = do
       --                                         |                         |
       --                                         |                         +-------- shelves need to be reloaded to get their new dimensions
       --                                         +---------------------------------- don't pull empty shelves, the get a 0 width and are not usable afterward
-      return r
+      return $ r : concat deprss
       
   
 getShelfActions :: WH s [ShelfAction Text]

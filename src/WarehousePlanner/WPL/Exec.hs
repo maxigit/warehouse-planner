@@ -48,8 +48,7 @@ executeStatement ec command =
         Then a b -> do
           executeStatement ec a >>= flip executeStatement b
         Ors coms -> do
-            mapM (void . executeStatement ec) coms
-            return ec
+            sconcat <$> mapM (executeStatement ec) coms
         Cases cs -> do
            -- "select" each option and pass the leftover to the next option
            -- (so that already selected boxes are excluded for the other cases)
@@ -563,12 +562,13 @@ executeCommand ec command = case command of
              when debug do
                   traceShowM (map unShelfname $ saShelves action)
                   traceM . unpack $ prettyWPL statement
-             void $ executeStatement narrowedEc statement
-      runShelfActions run $ ShelfSelector SelectAnything 
+             executeStatement narrowedEc statement
+      rs <- runShelfActions run $ ShelfSelector SelectAnything 
                                                       (Selector (NameMatches $ map MatchFull names)
                                                                 []
                                                       )
-      return ec
+      -- return ec
+      return $ mconcat rs
     SetShelfAction{..} -> do
        let tagOps = ("@action", SetValues [replace ";" "$<semicolon>" $ prettyWPL ssaAction])
                     : case ssaDependencies of
