@@ -944,7 +944,7 @@ handleWH ev =
                   case newWHE of
                        Left e -> error $ unpack e
                        Right newWH -> do
-                             modify \s -> s { asWarehouse = newWH }
+                             modify \s -> runUpdated s { asWarehouse = newWH }
                              setNewWHEvent $ whCurrentEvent newWH
          ESubMap _ c -> modify \s -> s { asSubmap = Just c } 
          EDisplayMainHelp -> modify \s -> s { asDisplayMainHelp = True }
